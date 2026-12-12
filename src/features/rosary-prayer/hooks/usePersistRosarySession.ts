@@ -6,8 +6,6 @@ import {
   writeIncompleteSessionFromConfig,
 } from '@/features/rosary-prayer/session/incompleteSessionStorage';
 
-const PERSIST_DEBOUNCE_MS = 300;
-
 export function usePersistRosarySession(
   config: RosarySessionConfig,
   stepIndex: number,
@@ -16,16 +14,15 @@ export function usePersistRosarySession(
   const latest = useRef({ config, stepIndex, currentStep });
   latest.current = { config, stepIndex, currentStep };
 
+  // O toque seguinte é liberado aos 260 ms. Um debounce maior que isso é
+  // cancelado a cada conta, e a oração inteira some se o app morre no fundo.
   useEffect(() => {
     if (!currentStep) return;
     if (currentStep.kind === 'completion') {
       void clearIncompleteSession();
       return;
     }
-    const timer = setTimeout(() => {
-      void writeIncompleteSessionFromConfig(config, stepIndex);
-    }, PERSIST_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    void writeIncompleteSessionFromConfig(config, stepIndex);
   }, [config, stepIndex, currentStep?.id, currentStep?.kind]);
 
   useEffect(() => {
