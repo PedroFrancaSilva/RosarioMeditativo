@@ -49,4 +49,31 @@ describe('incompleteSessionStorage', () => {
     expect(read).toBeNull();
     expect(AsyncStorage.removeItem).toHaveBeenCalledWith(INCOMPLETE_SESSION_STORAGE_KEY);
   });
+
+  it('não ressuscita a sessão se o apagamento chega antes do setItem terminar', async () => {
+    const catalog = getEmbeddedCatalog('classic');
+    const config = { mode: 'single' as const, set: 'classic' as const, mysteries: [catalog[0]!] };
+    const snapshot = snapshotFromConfig(config, 4);
+    let disk: string | null = 'anterior';
+    let releaseSetItem: () => void = () => undefined;
+    const setItemGate = new Promise<void>((resolve) => {
+      releaseSetItem = resolve;
+    });
+    (AsyncStorage.setItem as jest.Mock).mockImplementation(async (_key: string, value: string) => {
+      await setItemGate;
+      disk = value;
+    });
+    (AsyncStorage.removeItem as jest.Mock).mockImplementation(async () => {
+      disk = null;
+    });
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => disk);
+
+    const writePromise = writeIncompleteSession(snapshot);
+    const clearPromise = clearIncompleteSession();
+    releaseSetItem();
+    await Promise.all([writePromise, clearPromise]);
+
+    expect(disk).toBeNull();
+    expect(await readIncompleteSession()).toBeNull();
+  });
 });
