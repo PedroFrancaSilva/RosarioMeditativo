@@ -8,6 +8,7 @@ import {
 } from '@/domain/mysteryTerco';
 import type { MysterySet, PrayerLanguage } from '@/domain/rosary/types';
 import { completedCountLabel } from '@/domain/rosary/completionCount';
+import { embeddedMysterySlug } from '@/domain/rosary/incompleteRosarySession';
 import { usePrayerPreferences } from '@/features/preferences/preferencesContext';
 import { useCompletedCount } from '@/features/rosary-prayer/session/completionCounter';
 import { ResumePrayerDialog } from '@/features/rosary-prayer/components/ResumePrayerDialog';
@@ -53,8 +54,9 @@ export default function HomePrayerScreen() {
     beginPrayer({ mode: 'tercio', set, mysteryType: type });
   };
 
-  const startSingle = (mysteryId: string) => {
-    beginPrayer({ mode: 'single', set, mysteryId });
+  const startSingle = (mystery: { id: string; type: MysteryType; sortOrder: number }) => {
+    // O slug continua válido se a tela reabrir antes do catálogo remoto.
+    beginPrayer({ mode: 'single', set, mysteryId: embeddedMysterySlug(mystery) ?? mystery.id });
   };
 
   return (
@@ -181,7 +183,7 @@ export default function HomePrayerScreen() {
                 <Pressable
                   key={mystery.id}
                   style={({ pressed }) => [styles.mysteryRow, pressed && styles.pressed]}
-                  onPress={() => startSingle(mystery.id)}
+                  onPress={() => startSingle(mystery)}
                   accessibilityRole="button">
                   <Text style={styles.number}>{index + 1}</Text>
                   <Text style={styles.mysteryName}>{mystery.name}</Text>
