@@ -96,6 +96,31 @@ export function getEmbeddedMysteryById(id: string): Mystery | undefined {
   return seed ? toMystery(seed) : undefined;
 }
 
+/**
+ * Acha o mistério da sessão pelo id da rota.
+ * O id pode ser o UUID remoto ou o slug estável (`joyful-1`). O catálogo
+ * provisório embutido não contém UUIDs: nesse caso devolve undefined para a
+ * tela esperar o catálogo remoto, em vez de abrir outro fluxo.
+ */
+export function findMysteryForSession(
+  catalog: readonly Mystery[],
+  mysteryId: string,
+): Mystery | undefined {
+  const byId = catalog.find((mystery) => mystery.id === mysteryId);
+  if (byId) return byId;
+
+  const embedded = getEmbeddedMysteryById(mysteryId);
+  if (embedded) {
+    return (
+      catalog.find(
+        (mystery) => mystery.type === embedded.type && mystery.sortOrder === embedded.sortOrder,
+      ) ?? embedded
+    );
+  }
+
+  return catalog.find((mystery) => `${mystery.type}-${mystery.sortOrder}` === mysteryId);
+}
+
 export function getEmbeddedCatalog(set: MysterySet): Mystery[] {
   return embeddedForSet(set);
 }
