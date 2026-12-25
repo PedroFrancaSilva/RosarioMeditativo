@@ -10,11 +10,16 @@ import {
 } from '@/data/repositories/mysteryRepository';
 import type { MysteryType } from '@/domain/mystery';
 import { filterMysteriesByType } from '@/domain/mysteryTerco';
+import {
+  restorePrayerProgress,
+  type IncompleteRosarySession,
+} from '@/domain/rosary/incompleteRosarySession';
 import { prayerFormFromParams, resolvePrayerForm } from '@/domain/rosary/prayerForm';
 import type { MysterySet, RosaryMode } from '@/domain/rosary/types';
+import { readIncompleteSession } from '@/features/rosary-prayer/session/incompleteSessionStorage';
 import { contemplative, contemplativeMotion } from '@/shared/constants/contemplative';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 function parseSet(value: string | string[] | undefined): MysterySet {
@@ -44,17 +49,36 @@ function parseStepIndex(value: string | string[] | undefined): number | undefine
 export default function PrayerRoute() {
   // Os passos (incluindo as frases das Ave-Marias iniciais) fixam-se ao montar a sessão.
   const { loaded } = usePrayerPreferences();
-  if (!loaded) {
+  // `undefined` = ainda lendo; `null` = não há sessão salva.
+  const [savedSession, setSavedSession] = useState<IncompleteRosarySession | null | undefined>(
+    undefined,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    readIncompleteSession()
+      .then((session) => {
+        if (!cancelled) setSavedSession(session);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedSession(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!loaded || savedSession === undefined) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={contemplative.gold} />
       </View>
     );
   }
-  return <PrayerSession />;
+  return <PrayerSession savedSession={savedSession} />;
 }
 
-function PrayerSession() {
+function PrayerSession({ savedSession }: { savedSession: IncompleteRosarySession | null }) {
   const params = useLocalSearchParams<{
     mode?: string;
     set?: string;
@@ -70,7 +94,16 @@ function PrayerSession() {
   const set = parseSet(params.set);
   const mysteryId = typeof params.mysteryId === 'string' ? params.mysteryId : undefined;
   const mysteryType = parseMysteryType(params.mysteryType);
-  const initialStepIndex = parseStepIndex(params.stepIndex);
+  const routeStepIndex = parseStepIndex(params.stepIndex);
+  const restored = useMemo(
+    () =>
+      restorePrayerProgress(
+        { mode, set, mysteryId, mysteryType, stepIndex: routeStepIndex },
+        savedSession,
+      ),
+    [mode, set, mysteryId, mysteryType, routeStepIndex, savedSession],
+  );
+  const initialStepIndex = restored.stepIndex;
 
   const { data: remoteCatalog, isLoading: mysteriesLoading } = useMysteries(set);
   const { openingIntentions, prayerLanguage, fatimaPrayer } = usePrayerPreferences().preferences;
@@ -81,8 +114,18 @@ function PrayerSession() {
         formTraditional: params.formTraditional,
         formLanguage: params.formLanguage,
         formFatima: params.formFatima,
-      }) ?? resolvePrayerForm(set, { language: prayerLanguage, fatima: fatimaPrayer }),
-    [params.formTraditional, params.formLanguage, params.formFatima, set, prayerLanguage, fatimaPrayer],
+      }) ??
+      restored.form ??
+      resolvePrayerForm(set, { language: prayerLanguage, fatima: fatimaPrayer }),
+    [
+      params.formTraditional,
+      params.formLanguage,
+      params.formFatima,
+      restored.form,
+      set,
+      prayerLanguage,
+      fatimaPrayer,
+    ],
   );
 
   const sessionConfig = useMemo(() => {

@@ -42,6 +42,45 @@ export function embeddedMysterySlug(mystery: Pick<Mystery, 'id' | 'type' | 'sort
   return getEmbeddedMysteryById(slug) ? slug : null;
 }
 
+export type PrayerRouteRestoreInput = {
+  mode: RosaryMode;
+  set: MysterySet;
+  mysteryId?: string;
+  mysteryType?: MysteryType;
+  stepIndex?: number;
+};
+
+/** A rota reaberta é a mesma oração salva (modo, conjunto e mistério/terço). */
+export function incompleteSessionMatchesRoute(
+  session: IncompleteRosarySession,
+  route: PrayerRouteRestoreInput,
+): boolean {
+  if (session.mode !== route.mode || session.set !== route.set) return false;
+  if (route.mode === 'full') return true;
+  if (route.mode === 'tercio') {
+    return Boolean(route.mysteryType) && session.mysteryType === route.mysteryType;
+  }
+  const savedId = session.mysteryId ?? session.mysteryIds[0];
+  return Boolean(savedId && route.mysteryId && savedId === route.mysteryId);
+}
+
+/**
+ * Ao remontar `/prayer`, a URL ainda traz o passo de abertura (quase sempre 0).
+ * O snapshot local é o progresso atual e prevalece quando a rota é a mesma sessão.
+ */
+export function restorePrayerProgress(
+  route: PrayerRouteRestoreInput,
+  saved: IncompleteRosarySession | null,
+): { stepIndex: number; form?: PrayerForm } {
+  if (!saved || !incompleteSessionMatchesRoute(saved, route)) {
+    return { stepIndex: route.stepIndex ?? 0 };
+  }
+  return {
+    stepIndex: saved.stepIndex,
+    ...(saved.form ? { form: saved.form } : {}),
+  };
+}
+
 export function snapshotFromConfig(
   config: RosarySessionConfig,
   stepIndex: number,
