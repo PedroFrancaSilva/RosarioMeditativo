@@ -1,6 +1,7 @@
 import { getEmbeddedCatalog } from '@/data/repositories/mysteryRepository';
 import {
   parseIncompleteSession,
+  restorePrayerProgress,
   serializeIncompleteSession,
   snapshotFromConfig,
   validateIncompleteSession,
@@ -58,6 +59,55 @@ describe('incompleteRosarySession', () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  it('na remontagem da rota usa o passo salvo, não o índice da URL', () => {
+    const catalog = getEmbeddedCatalog('classic');
+    const saved = snapshotFromConfig(
+      { mode: 'full', set: 'classic', mysteries: catalog },
+      40,
+    );
+    expect(
+      restorePrayerProgress({ mode: 'full', set: 'classic' }, saved).stepIndex,
+    ).toBe(40);
+    expect(
+      restorePrayerProgress({ mode: 'full', set: 'classic', stepIndex: 12 }, saved).stepIndex,
+    ).toBe(40);
+    expect(
+      restorePrayerProgress(
+        { mode: 'full', set: 'classic' },
+        snapshotFromConfig(
+          {
+            mode: 'full',
+            set: 'classic',
+            mysteries: catalog,
+            form: { traditional: true, language: 'la', fatima: false },
+          },
+          8,
+        ),
+      ).form,
+    ).toEqual({ traditional: true, language: 'la', fatima: false });
+  });
+
+  it('não aplica o snapshot de outra oração ao reabrir a rota', () => {
+    const catalog = getEmbeddedCatalog('classic');
+    const saved = snapshotFromConfig(
+      { mode: 'full', set: 'classic', mysteries: catalog },
+      40,
+    );
+    expect(
+      restorePrayerProgress({ mode: 'tercio', set: 'classic', mysteryType: 'joyful' }, saved)
+        .stepIndex,
+    ).toBe(0);
+    expect(
+      restorePrayerProgress(
+        { mode: 'single', set: 'classic', mysteryId: 'joyful-1' },
+        snapshotFromConfig(
+          { mode: 'single', set: 'classic', mysteries: [catalog[1]!] },
+          5,
+        ),
+      ).stepIndex,
+    ).toBe(0);
   });
 
   it('monta snapshot de terço a partir do catálogo embutido', () => {
